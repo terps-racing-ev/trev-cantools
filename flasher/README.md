@@ -47,7 +47,7 @@ python -m flasher start-flash --board-id 1 --image-version 42
 ```
 
 Both `start-flash` and `flash` first send a zero-length extended reset frame on
-`0xA00000 | (board_id << 8)` (`0xA00300` for board ID 3), then wait 100 ms.
+`0xD00000 | (board_id << 8)` (`0xD00300` for board ID 3), then wait 100 ms.
 They send start-flash requests repeatedly, waiting up to 50 ms (or `--timeout`,
 if shorter) between requests, for up to one second. A valid start-flash reply
 stops the retries and lets flashing continue. If no reply arrives during the

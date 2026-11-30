@@ -115,7 +115,7 @@ class StartFlashTests(unittest.TestCase):
 
         self.assertEqual(slot, 1)
         self.assertEqual(events.mock_calls, [
-            call.send(None, 0xA00300, b""),
+            call.send(None, 0xD00300, b""),
             call.sleep(0.1),
             call.send(None, 0xB00301, b"\x78\x56\x34\x12"),
             call.receive(None, 0xB10301, 0.05),
@@ -140,7 +140,7 @@ class StartFlashTests(unittest.TestCase):
             ) as receive:
                 self.assertEqual(cli.start_flash(None, 3, 42, 1.0), 1)
 
-            self.assertEqual(send.call_args_list, [call(None, 0xA00300, b"")] + [
+            self.assertEqual(send.call_args_list, [call(None, 0xD00300, b"")] + [
                 call(None, 0xB00301, struct.pack("<I", 42))
             ] * (timeouts + 1))
             self.assertEqual(receive.call_args_list, [
@@ -172,7 +172,7 @@ class StartFlashTests(unittest.TestCase):
             self.assertEqual(cli.start_flash(bus, 3, 42, 10.0), 1)
 
         self.assertAlmostEqual(self.now, reply_at)
-        self.assertEqual(sends[0], (0.0, 0xA00300))
+        self.assertEqual(sends[0], (0.0, 0xD00300))
         self.assertGreater(len(sends), 10)
         self.assertTrue(all(sent_at < 1.1 for sent_at, _ in sends[1:]))
 
