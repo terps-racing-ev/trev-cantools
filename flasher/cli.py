@@ -152,11 +152,15 @@ def set_board_id(bus, current_id: int, requested_id: int, timeout: float) -> Non
         raise ToolError(f"Device returned unknown set-ID status {status}.")
 
 
+def reset_board(bus, board_id: int) -> None:
+    send_frame(bus, CAN_RESET_ID | (board_id << 8), b"")
+    time.sleep(RESET_DELAY)
+
+
 def start_flash(bus, board_id: int, image_version: int, timeout: float) -> int:
     command_id = bootloader_request_id(board_id, CAN_CMD_START_FLASH)
     reply_id = bootloader_reply_id(command_id)
-    send_frame(bus, CAN_RESET_ID | (board_id << 8), b"")
-    time.sleep(RESET_DELAY)
+    reset_board(bus, board_id)
 
     deadline = time.monotonic() + START_FLASH_WINDOW
     while True:
@@ -444,6 +448,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "set-board-id" and args.new_board_id is None:
             args.new_board_id = prompt_board_id(args.board_id)
         with open_bus(args.channel, args.bitrate) as bus:
+            # Flash commands reset in start_flash, after any image validation.
+            if args.command not in ("start-flash", "flash"):
+                reset_board(bus, args.board_id)
             if args.command == "read":
                 read_record(bus, args.board_id, args.timeout)
             elif args.command == "version":

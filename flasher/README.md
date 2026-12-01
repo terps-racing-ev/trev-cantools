@@ -12,6 +12,10 @@ root, install `python-can` and run the commands below.
 python -m pip install -r requirements.txt
 ```
 
+Each command sends one zero-length extended reset frame on
+`0xD00000 | (board_id << 8)` (`0xD00300` for board ID 3), then waits 100 ms
+before sending its first bootloader request.
+
 Read the newest metadata record and bootloader version:
 
 ```powershell
@@ -46,10 +50,9 @@ Start the flash state and report the selected target slot:
 python -m flasher start-flash --board-id 1 --image-version 42
 ```
 
-Both `start-flash` and `flash` first send a zero-length extended reset frame on
-`0xD00000 | (board_id << 8)` (`0xD00300` for board ID 3), then wait 100 ms.
-They send start-flash requests repeatedly, waiting up to 50 ms (or `--timeout`,
-if shorter) between requests, for up to one second. A valid start-flash reply
+Both `start-flash` and `flash` send start-flash requests repeatedly after the
+reset delay, waiting up to 50 ms (or `--timeout`, if shorter) between requests
+for up to one second. A valid start-flash reply
 stops the retries and lets flashing continue. If no reply arrives during the
 burst, the tool stops sending requests and waits up to `--timeout` more seconds
 (default 1) for the reply: the bootloader erases the target slot before replying.
