@@ -82,9 +82,10 @@ warning above.
    `Image written: <size> bytes, CRC-32 0x..., slot A|B.`
    Every `flash` run also writes a debug log and prints its path on stderr as
    `CAN flash debug log: <path>`. The log goes to the firmware project's
-   `flashing/can-flash-<timestamp>-*.log`, or to a new file chosen with
-   `--debug-log PATH`. If a flash fails or stalls, read that log and give the
-   user its path.
+   `flashing/can-flash.log`, or to the file given with `--debug-log PATH`.
+   Each flash overwrites the previous log. If a flash fails or stalls, read
+   that log right away, before another flash replaces it, and give the user
+   its path.
 5. Verify with `python -m flasher read --board-id N`. `active_slot` should be
    the slot the flash reported, and `image_version_a` or `image_version_b`
    should hold the new version. Remember this read resets the board again.

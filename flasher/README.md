@@ -95,10 +95,12 @@ Select another PCAN channel, bitrate, or reply timeout with `--channel`,
 The script uses extended CAN data frames and waits for each response before
 sending the next command, retrying start-flash as described above.
 
-Each `flash` run prints the path to its timestamped `can-flash-*.log` file.
+Each `flash` run writes `can-flash.log` and prints its path. Each run
+overwrites the previous log, so only the latest flash is kept.
 Trevware stores it in the firmware project's `flashing/` directory. When using
 a standalone `trev-cantools` checkout, the CLI creates `flashing/` under the
-working directory. Use `--debug-log PATH` to choose a different new file.
+working directory. Use `--debug-log PATH` to write it elsewhere; that file is
+also overwritten.
 
 The file is flushed during the transfer and records the selected slot, image
 size and CRC, write offsets, CAN transmit attempts and replies, and any timeout

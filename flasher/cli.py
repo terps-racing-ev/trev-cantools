@@ -6,10 +6,8 @@ import argparse
 import logging
 import struct
 import sys
-import tempfile
 import time
 import zlib
-from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
@@ -17,6 +15,7 @@ from drivers.pcan import CanError, ReplyTimeout, open_bus, receive_reply, send_f
 
 
 LOG = logging.getLogger("trev_cantools")
+DEBUG_LOG_NAME = "can-flash.log"
 
 CAN_BOOTLOADER_REQUEST_BASE = 0xB00000
 CAN_BOOTLOADER_REPLY_BASE = 0xB10000
@@ -444,7 +443,7 @@ def make_parser() -> argparse.ArgumentParser:
     flash_parser.add_argument("--bank-b", required=True, type=Path,
                               help="binary linked for flash bank B")
     flash_parser.add_argument("--debug-log", type=Path, metavar="PATH",
-                              help="override the default log path under flashing/")
+                              help="write the log here instead of flashing/can-flash.log (overwritten each run)")
     add_connection_options(flash_parser)
     return parser
 
@@ -477,17 +476,13 @@ def run_command(args: argparse.Namespace) -> int:
 
 
 def open_debug_log(path: Path | None):
-    if path is not None:
-        return path.open("x", encoding="utf-8")
-
-    tools_parent = Path(__file__).resolve().parents[2]
-    directory = tools_parent if tools_parent.name == "flashing" else Path.cwd() / "flashing"
-    directory.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=directory,
-        prefix=f"can-flash-{timestamp}-", suffix=".log", delete=False,
-    )
+    # Each flash replaces the previous run's log so only one file is kept.
+    if path is None:
+        tools_parent = Path(__file__).resolve().parents[2]
+        directory = tools_parent if tools_parent.name == "flashing" else Path.cwd() / "flashing"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / DEBUG_LOG_NAME
+    return path.open("w", encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
