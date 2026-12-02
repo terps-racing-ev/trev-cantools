@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from contextlib import contextmanager
+
+
+LOG = logging.getLogger("trev_cantools.pcan")
 
 
 class CanError(Exception):
@@ -29,6 +33,7 @@ def _load_can_module():
 def open_bus(channel: str, bitrate: int):
     """Open a PCAN channel and always shut it down on exit."""
     can = _load_can_module()
+    LOG.debug("Opening PCAN channel=%s bitrate=%d", channel, bitrate)
     try:
         bus = can.Bus(interface="pcan", channel=channel, bitrate=bitrate)
     except Exception as exc:
@@ -36,6 +41,7 @@ def open_bus(channel: str, bitrate: int):
     try:
         yield bus
     finally:
+        LOG.debug("Shutting down PCAN channel=%s", channel)
         bus.shutdown()
 
 
@@ -46,6 +52,7 @@ def send_frame(bus, arbitration_id: int, payload: bytes) -> None:
         is_extended_id=True,
         data=payload,
     )
+    LOG.debug("TX request id=0x%08X dlc=%d", arbitration_id, len(payload))
     try:
         bus.send(message, timeout=1.0)
     except Exception as exc:
@@ -55,10 +62,12 @@ def send_frame(bus, arbitration_id: int, payload: bytes) -> None:
 def receive_reply(bus, expected_id: int, timeout: float, *,
                   expected_length: int | None = None) -> bytes:
     """Return a matching extended frame, optionally requiring a classic data frame and exact DLC."""
+    LOG.debug("Waiting for RX id=0x%08X timeout=%gs", expected_id, timeout)
     deadline = time.monotonic() + timeout
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
+            LOG.debug("RX timeout id=0x%08X", expected_id)
             raise ReplyTimeout(
                 f"Timed out waiting for reply on extended ID 0x{expected_id:08X}. "
                 "Check the CAN bitrate and wiring."
@@ -69,6 +78,11 @@ def receive_reply(bus, expected_id: int, timeout: float, *,
             raise CanError(f"CAN receive failed: {exc}") from exc
         if message is None:
             continue
+        if LOG.isEnabledFor(logging.DEBUG) and (
+            message.is_error_frame or
+            (message.is_extended_id and message.arbitration_id == expected_id)
+        ):
+            LOG.debug("RX frame %s", message)
         if not message.is_extended_id or message.arbitration_id != expected_id:
             continue
         if expected_length is not None and (

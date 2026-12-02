@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import struct
 import sys
 import time
@@ -12,6 +13,8 @@ from typing import Sequence
 
 from drivers.pcan import CanError, ReplyTimeout, open_bus, receive_reply, send_frame
 
+
+LOG = logging.getLogger("trev_cantools")
 
 CAN_BOOTLOADER_REQUEST_BASE = 0xB00000
 CAN_BOOTLOADER_REPLY_BASE = 0xB10000
@@ -205,6 +208,7 @@ def start_flash(bus, board_id: int, image_version: int, timeout: float) -> int:
         raise ToolError(f"Device returned invalid flash slot {slot}.")
 
     slot_name = "A" if slot == 0 else "B"
+    LOG.debug("Board %d selected slot %s", board_id, slot_name)
     print(f"Device {board_id} selected flash slot {slot} ({slot_name}).")
     return slot
 
@@ -266,10 +270,13 @@ def write_started_flash(bus, board_id: int, image: bytes, slot: int,
     command_id = bootloader_request_id(board_id, CAN_CMD_DATA)
     reply_id = bootloader_reply_id(command_id)
     expected_crc = zlib.crc32(image) & 0xFFFFFFFF
+    slot_name = "A" if slot == 0 else "B"
     transfer_started = time.monotonic()
+    LOG.debug("Writing slot=%s size=%d crc32=0x%08X", slot_name, len(image), expected_crc)
     show_progress(0, len(image), transfer_started)
     try:
         for offset in range(0, len(image), 8):
+            LOG.debug("Writing data at offset=%d (0x%X)", offset, offset)
             chunk = image[offset : offset + 8].ljust(8, b"\xFF")
             send_frame(bus, command_id, chunk)
             reply = receive_reply(bus, reply_id, timeout)
@@ -283,7 +290,7 @@ def write_started_flash(bus, board_id: int, image: bytes, slot: int,
             expected_offset = offset + 8
             if status != STATUS_OK:
                 raise ToolError(
-                    f"Device rejected data at offset {offset}; "
+                    f"Device rejected data at offset {offset} (status {status}); "
                     f"it still expects offset {next_offset}."
                 )
             if next_offset != expected_offset:
@@ -294,14 +301,17 @@ def write_started_flash(bus, board_id: int, image: bytes, slot: int,
             show_progress(
                 min(expected_offset, len(image)), len(image), transfer_started
             )
-    except (CanError, ToolError):
+    except (CanError, ToolError) as exc:
+        LOG.debug("Transfer failed at offset=%d: %s", offset, exc)
         print(file=sys.stderr)
         # A rejected or interrupted stream still gets a stop request so
         # the device can leave FLASHING and return to its command state.
         try:
-            finish_flash(bus, board_id, len(image), expected_crc, timeout)
-        except (CanError, ToolError):
-            pass
+            LOG.debug("Sending finish request after transfer failure")
+            status = finish_flash(bus, board_id, len(image), expected_crc, timeout)
+            LOG.debug("Cleanup finish reply status=%d", status)
+        except (CanError, ToolError) as cleanup_error:
+            LOG.debug("Cleanup finish failed: %s", cleanup_error)
         raise
 
     print(file=sys.stderr)
@@ -309,7 +319,6 @@ def write_started_flash(bus, board_id: int, image: bytes, slot: int,
     if status != STATUS_OK:
         raise ToolError("Device rejected the image size or CRC-32.")
 
-    slot_name = "A" if slot == 0 else "B"
     print(
         f"Image written: {len(image)} bytes, CRC-32 0x{expected_crc:08X}, "
         f"slot {slot_name}."
@@ -432,18 +441,13 @@ def make_parser() -> argparse.ArgumentParser:
                               help="binary linked for flash bank A")
     flash_parser.add_argument("--bank-b", required=True, type=Path,
                               help="binary linked for flash bank B")
+    flash_parser.add_argument("--debug-log", type=Path, metavar="PATH",
+                              help="write a timestamped CAN flash trace to a new file")
     add_connection_options(flash_parser)
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = make_parser()
-    args = parser.parse_args(argv)
-    if args.timeout <= 0:
-        parser.error("--timeout must be greater than zero")
-    if args.bitrate <= 0:
-        parser.error("--bitrate must be greater than zero")
-
+def run_command(args: argparse.Namespace) -> int:
     try:
         if args.command == "set-board-id" and args.new_board_id is None:
             args.new_board_id = prompt_board_id(args.board_id)
@@ -464,6 +468,46 @@ def main(argv: Sequence[str] | None = None) -> int:
                 flash_images(bus, args.board_id, args.bank_a, args.bank_b,
                              args.image_version, args.timeout)
     except (CanError, ToolError) as exc:
+        LOG.debug("Flasher failed", exc_info=True)
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = make_parser()
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be greater than zero")
+    if args.bitrate <= 0:
+        parser.error("--bitrate must be greater than zero")
+    if args.command != "flash" or args.debug_log is None:
+        return run_command(args)
+
+    try:
+        handler = logging.FileHandler(args.debug_log, mode="x", encoding="utf-8")
+    except OSError as exc:
+        print(f"error: Could not create debug log {args.debug_log}: {exc}", file=sys.stderr)
+        return 1
+
+    handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(message)s"))
+    previous_level, previous_propagate = LOG.level, LOG.propagate
+    LOG.addHandler(handler)
+    LOG.setLevel(logging.DEBUG)
+    LOG.propagate = False
+    try:
+        LOG.debug(
+            "Starting flash board=%d version=%d reply_timeout=%gs",
+            args.board_id, args.image_version, args.timeout,
+        )
+        result = run_command(args)
+        LOG.debug("Flasher exit code=%d", result)
+        return result
+    except (Exception, KeyboardInterrupt):
+        LOG.exception("Flasher stopped unexpectedly")
+        raise
+    finally:
+        LOG.removeHandler(handler)
+        LOG.setLevel(previous_level)
+        LOG.propagate = previous_propagate
+        handler.close()
