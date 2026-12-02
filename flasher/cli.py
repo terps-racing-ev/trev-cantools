@@ -6,8 +6,10 @@ import argparse
 import logging
 import struct
 import sys
+import tempfile
 import time
 import zlib
+from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
@@ -442,7 +444,7 @@ def make_parser() -> argparse.ArgumentParser:
     flash_parser.add_argument("--bank-b", required=True, type=Path,
                               help="binary linked for flash bank B")
     flash_parser.add_argument("--debug-log", type=Path, metavar="PATH",
-                              help="write a timestamped CAN flash trace to a new file")
+                              help="override the default log path under flashing/")
     add_connection_options(flash_parser)
     return parser
 
@@ -474,6 +476,20 @@ def run_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def open_debug_log(path: Path | None):
+    if path is not None:
+        return path.open("x", encoding="utf-8")
+
+    tools_parent = Path(__file__).resolve().parents[2]
+    directory = tools_parent if tools_parent.name == "flashing" else Path.cwd() / "flashing"
+    directory.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory,
+        prefix=f"can-flash-{timestamp}-", suffix=".log", delete=False,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = make_parser()
     args = parser.parse_args(argv)
@@ -481,15 +497,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--timeout must be greater than zero")
     if args.bitrate <= 0:
         parser.error("--bitrate must be greater than zero")
-    if args.command != "flash" or args.debug_log is None:
+    if args.command != "flash":
         return run_command(args)
 
     try:
-        handler = logging.FileHandler(args.debug_log, mode="x", encoding="utf-8")
+        log_file = open_debug_log(args.debug_log)
     except OSError as exc:
-        print(f"error: Could not create debug log {args.debug_log}: {exc}", file=sys.stderr)
+        print(f"error: Could not create CAN flash debug log: {exc}", file=sys.stderr)
         return 1
 
+    handler = logging.StreamHandler(log_file)
     handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(message)s"))
     previous_level, previous_propagate = LOG.level, LOG.propagate
     LOG.addHandler(handler)
@@ -500,6 +517,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Starting flash board=%d version=%d reply_timeout=%gs",
             args.board_id, args.image_version, args.timeout,
         )
+        print(f"CAN flash debug log: {log_file.name}", file=sys.stderr, flush=True)
         result = run_command(args)
         LOG.debug("Flasher exit code=%d", result)
         return result
@@ -511,3 +529,4 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOG.setLevel(previous_level)
         LOG.propagate = previous_propagate
         handler.close()
+        log_file.close()

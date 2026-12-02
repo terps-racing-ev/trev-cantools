@@ -95,22 +95,11 @@ Select another PCAN channel, bitrate, or reply timeout with `--channel`,
 The script uses extended CAN data frames and waits for each response before
 sending the next command, retrying start-flash as described above.
 
-For a transfer that stalls or exits early, rerun the same `flash` command with
-`--debug-log PATH` and share the resulting file. Use a new filename per attempt.
-From the `trev-cantools` directory, with bank binaries already built by Trevware
-in the firmware project's `build/debug` directory, a VCU example is:
+Each `flash` run prints the path to its timestamped `can-flash-*.log` file.
+Trevware stores it in the firmware project's `flashing/` directory. When using
+a standalone `trev-cantools` checkout, the CLI creates `flashing/` under the
+working directory. Use `--debug-log PATH` to choose a different new file.
 
-```powershell
-$config = '..\..\trevware.config.yaml'
-Get-Content $config
-$log = '..\can-flash-{0:yyyyMMdd-HHmmssfff}.log' -f (Get-Date)
-python -m flasher flash --board-id 0 --image-version 0 `
-  --bank-a ..\..\build\debug\bank-a\VCU-Firmware-bank-a.bin `
-  --bank-b ..\..\build\debug\bank-b\VCU-Firmware-bank-b.bin `
-  --debug-log $log
-```
-
-Use the board ID and image version from `trevware.config.yaml` and the same
-channel, bitrate, and bank binaries as the failed attempt. The file is flushed
-as the transfer runs and records the selected slot, image size and CRC, data
-offsets, transmit attempts, CAN replies, and any timeout or cleanup failure.
+The file is flushed during the transfer and records the selected slot, image
+size and CRC, write offsets, CAN transmit attempts and replies, and any timeout
+or cleanup failure. If a transfer stalls or exits early, share that run's log.
