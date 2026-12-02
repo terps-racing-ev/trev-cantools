@@ -1,5 +1,7 @@
 """Send and receive extended CAN frames through a PEAK PCAN adapter."""
 
+from __future__ import annotations
+
 import time
 from contextlib import contextmanager
 
@@ -50,8 +52,9 @@ def send_frame(bus, arbitration_id: int, payload: bytes) -> None:
         raise CanError(f"CAN transmit failed: {exc}") from exc
 
 
-def receive_reply(bus, expected_id: int, timeout: float) -> bytes:
-    """Return the payload of the next matching extended CAN frame."""
+def receive_reply(bus, expected_id: int, timeout: float, *,
+                  expected_length: int | None = None) -> bytes:
+    """Return a matching extended frame, optionally requiring a classic data frame and exact DLC."""
     deadline = time.monotonic() + timeout
     while True:
         remaining = deadline - time.monotonic()
@@ -66,5 +69,11 @@ def receive_reply(bus, expected_id: int, timeout: float) -> bytes:
             raise CanError(f"CAN receive failed: {exc}") from exc
         if message is None:
             continue
-        if message.is_extended_id and message.arbitration_id == expected_id:
-            return bytes(message.data)
+        if not message.is_extended_id or message.arbitration_id != expected_id:
+            continue
+        if expected_length is not None and (
+            message.is_remote_frame or message.is_error_frame or message.is_fd
+            or message.dlc != expected_length or len(message.data) != expected_length
+        ):
+            continue
+        return bytes(message.data)
