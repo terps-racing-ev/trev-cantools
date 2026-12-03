@@ -1,12 +1,12 @@
 ---
 name: trev-can-flashing
-description: Flash STM32F4 application firmware over CAN through the TREV bootloader, and read or change bootloader metadata (board ID, active slot, image versions, bootloader version) with the trev-cantools `flasher` CLI and a PEAK PCAN adapter. Use when the user asks to flash, update, or reprogram a TREV board over CAN, check which firmware slot or version a board runs, read the bootloader version, or change a board's ID.
+description: Flash STM32F4 application firmware over CAN through the TREV bootloader, and read or change bootloader metadata (board ID, active slot, image versions, bootloader version) with the trev-cantools `flasher` CLI and a PEAK PCAN or CANable adapter. Use when the user asks to flash, update, or reprogram a TREV board over CAN, check which firmware slot or version a board runs, read the bootloader version, or change a board's ID.
 ---
 
 # Flashing over CAN with trev-cantools
 
 The `flasher` package talks to the TREV F4 CAN bootloader through a PEAK PCAN
-adapter. `flasher/README.md` holds the full protocol; this skill covers how to
+or CANable adapter, detected automatically. `flasher/README.md` holds the full protocol; this skill covers how to
 run it safely.
 
 ## Before running anything
@@ -18,12 +18,13 @@ run it safely.
 2. Run every command from the `trev-cantools` root. The packages import
    `drivers` as a top-level module, so `python -m flasher` fails elsewhere.
 3. Install dependencies once: `python -m pip install -r requirements.txt`.
-   The host also needs the PEAK PCAN-Basic driver.
+   A PEAK PCAN adapter also needs the PCAN-Basic driver. A CANable must run
+   candleLight (gs_usb) firmware and needs no other driver.
 4. Get the board ID. In a Trevware project it is `board_id` in
    `trevware.config.yaml` at the firmware repo root. Confirm it with the user
    if more than one board shares the bus.
-5. Close other programs that hold the PCAN channel (for example the GUIs in a
-   firmware repo's `tools/` folder). The channel usually cannot be opened
+5. Close other programs that hold the CAN adapter (for example the GUIs in a
+   firmware repo's `tools/` folder). An adapter usually cannot be opened
    twice.
 
 ## Every command resets the board
@@ -38,8 +39,10 @@ that may be in use, such as one on a powered car.
 ## Commands
 
 All commands take `--board-id` (0-255) and the connection options
-`--channel` (default `PCAN_USBBUS1`), `--bitrate` (default `500000`), and
-`--timeout` (default 1 second). Exit code 0 means success, 1 a CAN, protocol,
+`--adapter` (`auto`, `pcan`, or `canable`; default `auto`), `--channel`
+(PCAN channel name or CANable device index), `--bitrate` (default `500000`),
+and `--timeout` (default 1 second). With `auto`, the command prints the
+adapter it picked on stderr; see `flasher/README.md` for the selection rules. Exit code 0 means success, 1 a CAN, protocol,
 or image error (message on stderr starting with `error:`), and 2 bad
 arguments.
 
@@ -112,7 +115,10 @@ match.
 
 | Error | Likely cause and fix |
 | --- | --- |
-| `Could not open PCAN channel` | Adapter unplugged, PCAN-Basic driver missing, wrong `--channel`, or another program holds the channel. |
+| `Could not open PCAN channel` | Adapter unplugged, PCAN-Basic driver missing, wrong `--channel`, or another program holds the channel. After `No PCAN or CANable adapter detected`, the text in parentheses says why detection failed. |
+| `Could not open CANable device N` | Another program holds the CANable, or the index is wrong. |
+| `Found more than one CAN adapter` | Pick one with `--adapter pcan --channel PCAN_USBBUSn` or `--adapter canable --channel N`. |
+| `CANable support is missing` | Run `python -m pip install -r requirements.txt`. |
 | `python-can is missing` | Run `python -m pip install -r requirements.txt`. |
 | `No start-flash reply ... waiting for slot erase` | Wrong board ID, wrong bitrate, missing bus termination, board unpowered, or the board firmware lacks a bootloader. Slot erase can be slow; retry with `--timeout 3`. |
 | `Timed out waiting for reply on extended ID 0x00B1....` | Same checks as above. The board may also have changed ID. |

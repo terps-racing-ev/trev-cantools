@@ -7,7 +7,8 @@ import json
 import sys
 from typing import Sequence
 
-from drivers.pcan import CanError, ReplyTimeout, open_bus
+from drivers.adapter import add_adapter_arguments, open_bus
+from drivers.common import CanError, ReplyTimeout
 
 from .client import ConfigError, DEFAULT_TIMEOUT, _validate_timeout, _validate_uint, read_variable, write_variable
 
@@ -29,14 +30,16 @@ def _uint_arg(maximum: int, label: str):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Read or write a virtual config address over PEAK PCAN.")
+    parser = argparse.ArgumentParser(
+        description="Read or write a virtual config address over a PEAK PCAN or CANable adapter."
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     read_parser = commands.add_parser("read", help="read the current value")
     read_many_parser = commands.add_parser("read-many", help="read several addresses on one connection")
     write_parser = commands.add_parser("write", help="write a value and wait for its acknowledgement")
     for command in (read_parser, read_many_parser, write_parser):
         command.add_argument("--board-id", required=True, type=_uint_arg(0xFF, "Board ID"))
-        command.add_argument("--channel", default="PCAN_USBBUS1", help="PCAN channel (default: %(default)s)")
+        add_adapter_arguments(command)
         command.add_argument("--bitrate", type=int, default=500_000,
                              help="CAN bitrate in bits/second (default: %(default)s)")
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
@@ -56,7 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--bitrate must be greater than zero")
 
     try:
-        with open_bus(args.channel, args.bitrate) as bus:
+        with open_bus(args.adapter, args.channel, args.bitrate) as bus:
             if args.command == "read-many":
                 results = []
                 for address in args.address:

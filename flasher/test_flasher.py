@@ -7,7 +7,7 @@ from contextlib import redirect_stderr
 from io import StringIO
 from unittest.mock import Mock, call, patch
 
-from drivers import pcan
+from drivers import common, pcan
 from flasher import cli
 
 
@@ -24,7 +24,7 @@ class BoardIdTests(unittest.TestCase):
             events = Mock()
             events.attach_mock(prompt, "prompt")
             events.attach_mock(open_bus, "open_bus")
-            self.assertEqual(cli.main(["set-board-id", "--board-id", "3"]), 0)
+            self.assertEqual(cli.main(["set-board-id", "--board-id", "3", "--adapter", "pcan"]), 0)
 
         self.assertEqual([event[0] for event in events.mock_calls], ["prompt", "prompt", "prompt", "open_bus"])
         self.assertIn("board ID must be from 0 through 255", stderr.getvalue())
@@ -41,7 +41,9 @@ class BoardIdTests(unittest.TestCase):
             patch.object(pcan, "_load_can_module", return_value=can_module),
             patch.object(cli, "set_board_id") as set_id,
         ):
-            self.assertEqual(cli.main(["set-board-id", "--board-id", "3", "--new-board-id", "0"]), 0)
+            self.assertEqual(cli.main([
+                "set-board-id", "--board-id", "3", "--new-board-id", "0", "--adapter", "pcan",
+            ]), 0)
 
         prompt.assert_not_called()
         set_id.assert_called_once_with(bus, 3, 0, 1.0)
@@ -237,9 +239,9 @@ class StartFlashTests(unittest.TestCase):
         write.assert_called_once_with(None, 3, b"bank B", 1, 10.0)
 
     def test_receive_reply_timeout_is_retryable(self):
-        with patch.object(pcan.time, "monotonic", side_effect=[0.0, 1.0]):
-            with self.assertRaises(pcan.ReplyTimeout):
-                pcan.receive_reply(None, 0xB10301, 1.0)
+        with patch.object(common.time, "monotonic", side_effect=[0.0, 1.0]):
+            with self.assertRaises(common.ReplyTimeout):
+                common.receive_reply(None, 0xB10301, 1.0)
 
     def test_version_required_for_both_flash_commands(self):
         parser = cli.make_parser()

@@ -5,12 +5,41 @@ use `0xB1BBCC`. `BB` is the board ID (0–255), and `CC` is the command byte.
 Set-board-ID requests use `0xB0BB05` and receive a reply on `0xB1BB05`
 with the original board ID in `BB`.
 
-Install the PEAK PCAN Basic driver on the host. From the `cantools` repository
-root, install `python-can` and run the commands below.
+The tools work with a PEAK PCAN adapter or a CANable running candleLight
+(gs_usb) firmware. A PCAN adapter needs the PEAK PCAN-Basic driver on the
+host. A CANable needs no extra driver on Windows: candleLight firmware
+installs WinUSB automatically, and `libusb-package` supplies libusb. From the
+`trev-cantools` root, install the Python dependencies and run the commands
+below.
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
+
+## Selecting an adapter
+
+By default (`--adapter auto`) each command lists the attached PCAN channels
+and CANable devices and prints the one it uses on stderr, for example
+`Using CANable 0 (canable gs_usb, serial 0046...) (auto-detected).`
+
+- If `--channel` names a detected adapter, that adapter is used.
+- Otherwise, if exactly one adapter is attached, it is used, even when
+  `--channel` names a PCAN channel that is not attached. This lets callers
+  that always pass `--channel PCAN_USBBUS1` work with a CANable.
+- If more than one adapter is attached and none matches `--channel`, the
+  command lists them and exits. Pick one with `--adapter` and `--channel`.
+- If nothing is detected, the command tries the PCAN channel
+  (`--channel`, default `PCAN_USBBUS1`), because some PCAN-Basic versions
+  cannot list channels.
+
+Use `--adapter pcan` or `--adapter canable` to skip detection. With
+`--adapter pcan`, `--channel` is a PCAN channel name (default
+`PCAN_USBBUS1`). With `--adapter canable`, `--channel` is the CANable device
+index (default `0`).
+
+Only candleLight firmware is supported. A CANable that still runs the stock
+slcan firmware appears as a serial COM port and will not be detected; flash
+candleLight onto it first.
 
 Each command sends one zero-length extended reset frame on
 `0xD00000 | (board_id << 8)` (`0xD00300` for board ID 3), then waits 100 ms
@@ -89,8 +118,8 @@ tries the other valid slot; if neither slot contains a valid app, it stays in
 the bootloader. Each binary must be linked for the slot address returned by
 `start-flash` (slot A: `0x08020000`, slot B: `0x08060000`).
 
-Select another PCAN channel, bitrate, or reply timeout with `--channel`,
-`--bitrate`, and `--timeout`. Defaults are `PCAN_USBBUS1`, 500000 bits/s, and
+Select the adapter, bitrate, or reply timeout with `--adapter`, `--channel`,
+`--bitrate`, and `--timeout`. Defaults are auto-detection, 500000 bits/s, and
 1 second for replies outside the one-second start-flash retry window.
 The script uses extended CAN data frames and waits for each response before
 sending the next command, retrying start-flash as described above.

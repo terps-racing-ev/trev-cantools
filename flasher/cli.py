@@ -11,7 +11,8 @@ import zlib
 from pathlib import Path
 from typing import Sequence
 
-from drivers.pcan import CanError, ReplyTimeout, open_bus, receive_reply, send_frame
+from drivers.adapter import add_adapter_arguments, open_bus
+from drivers.common import CanError, ReplyTimeout, receive_reply, send_frame
 
 
 LOG = logging.getLogger("trev_cantools")
@@ -375,11 +376,7 @@ def image_version_arg(value: str) -> int:
 
 
 def add_connection_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--channel",
-        default="PCAN_USBBUS1",
-        help="PCAN channel name (default: %(default)s)",
-    )
+    add_adapter_arguments(parser)
     parser.add_argument(
         "--bitrate",
         type=int,
@@ -398,7 +395,8 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Read bootloader config, set its board ID, start flash mode, "
-            "read its version, or write the selected bank image over PEAK PCAN."
+            "read its version, or write the selected bank image over a "
+            "PEAK PCAN or CANable adapter."
         )
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -452,7 +450,7 @@ def run_command(args: argparse.Namespace) -> int:
     try:
         if args.command == "set-board-id" and args.new_board_id is None:
             args.new_board_id = prompt_board_id(args.board_id)
-        with open_bus(args.channel, args.bitrate) as bus:
+        with open_bus(args.adapter, args.channel, args.bitrate) as bus:
             # Flash commands reset in start_flash, after any image validation.
             if args.command not in ("start-flash", "flash"):
                 reset_board(bus, args.board_id)

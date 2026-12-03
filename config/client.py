@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import time
 
-from drivers.pcan import CanError, ReplyTimeout, receive_reply, send_frame
+from drivers.common import CanError, ReplyTimeout, receive_reply, send_frame
 
 
 REQUEST_BASE = 0xC00000

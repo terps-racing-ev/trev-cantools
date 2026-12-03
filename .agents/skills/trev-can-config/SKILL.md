@@ -1,6 +1,6 @@
 ---
 name: trev-can-config
-description: Read and write TREV board application config variables (EEPROM-backed 16-bit values at virtual addresses) over CAN with the trev-cantools `config` CLI or Python API and a PEAK PCAN adapter. Use when the user asks to read, check, change, set, or back up a config value, parameter, or setting on a running TREV board, such as a task delay or debug mode on the VCU.
+description: Read and write TREV board application config variables (EEPROM-backed 16-bit values at virtual addresses) over CAN with the trev-cantools `config` CLI or Python API and a PEAK PCAN or CANable adapter. Use when the user asks to read, check, change, set, or back up a config value, parameter, or setting on a running TREV board, such as a task delay or debug mode on the VCU.
 ---
 
 # Config management over CAN with trev-cantools
@@ -19,11 +19,12 @@ about variable names, types, or ranges; those come from the firmware project.
 2. Run every command from the `trev-cantools` root. The packages import
    `drivers` as a top-level module, so `python -m config` fails elsewhere.
 3. Install dependencies once: `python -m pip install -r requirements.txt`.
-   The host also needs the PEAK PCAN-Basic driver.
+   A PEAK PCAN adapter also needs the PCAN-Basic driver. A CANable must run
+   candleLight (gs_usb) firmware and needs no other driver.
 4. Get the board ID. In a Trevware project it is `board_id` in
    `trevware.config.yaml` at the firmware repo root.
-5. Close other programs that hold the PCAN channel (for example
-   `tools/pcan_config.py` in a firmware repo). The channel usually cannot be
+5. Close other programs that hold the CAN adapter (for example
+   `tools/pcan_config.py` in a firmware repo). An adapter usually cannot be
    opened twice.
 6. The board must be running its application, not the bootloader. After any
    `flasher` command, wait at least 5 seconds for the bootloader to jump back
@@ -50,8 +51,9 @@ In Trevware projects it is `config.json` at the firmware repo root:
 
 ## Commands
 
-All commands take `--board-id` (0-255), `--channel` (default
-`PCAN_USBBUS1`), `--bitrate` (default `500000`), and `--timeout` (default 5
+All commands take `--board-id` (0-255), `--adapter` (`auto`, `pcan`, or
+`canable`; default `auto`), `--channel` (PCAN channel name or CANable device
+index), `--bitrate` (default `500000`), and `--timeout` (default 5
 seconds). Board IDs, addresses, and values accept decimal or `0x` hex.
 
 ```powershell
@@ -97,9 +99,10 @@ For scripts that need more than the CLI:
 
 ```python
 from config import ConfigError, read_variable, write_variable
-from drivers.pcan import ReplyTimeout, open_bus
+from drivers.adapter import open_bus
+from drivers.common import ReplyTimeout
 
-with open_bus("PCAN_USBBUS1", 500_000) as bus:
+with open_bus("auto", None, 500_000) as bus:
     current = read_variable(bus, board_id=0, address=1)
     write_variable(bus, board_id=0, address=1, value=1000)
 ```
@@ -122,6 +125,9 @@ later request to the same board and address.
 
 | Error | Likely cause and fix |
 | --- | --- |
-| `Could not open PCAN channel` | Adapter unplugged, PCAN-Basic driver missing, wrong `--channel`, or another program holds the channel. |
+| `Could not open PCAN channel` | Adapter unplugged, PCAN-Basic driver missing, wrong `--channel`, or another program holds the channel. After `No PCAN or CANable adapter detected`, the text in parentheses says why detection failed. |
+| `Could not open CANable device N` | Another program holds the CANable, or the index is wrong. |
+| `Found more than one CAN adapter` | Pick one with `--adapter pcan --channel PCAN_USBBUSn` or `--adapter canable --channel N`. |
+| `CANable support is missing` | Run `python -m pip install -r requirements.txt`. |
 | `No read reply from board N, address 0x..` | Wrong board ID or bitrate, board unpowered, board still in the bootloader, or firmware without config-over-CAN support. |
 | `No write acknowledgement ...` | Same as above, but the value may have been saved. Read before retrying. |
